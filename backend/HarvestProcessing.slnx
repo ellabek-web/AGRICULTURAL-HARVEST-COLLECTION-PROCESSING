@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="HarvestProcessing.Api/HarvestProcessing.Api.csproj" />
+  <Project Path="HarvestProcessing.Tests/HarvestProcessing.Tests.csproj" />
+</Solution>
