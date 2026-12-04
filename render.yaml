@@ -1,0 +1,59 @@
+# Harvest Processing API — free deployment on Render (no credit card).
+#
+# Architecture (all free tiers):
+#   Database : Neon PostgreSQL (free, no credit card) — create at neon.tech
+#   Backend  : this Render web service (Docker, free plan)
+#   Frontend : Vercel (free Hobby plan) — see DEPLOYMENT.md
+#
+# Deploy steps (also in DEPLOYMENT.md):
+#   1. Create a free Neon project, copy its connection string
+#      (postgres://user:password@host/db?sslmode=require).
+#   2. In Render: New > Blueprint, point it at this repo. Render reads
+#      this file and creates the service below. (Or create the web
+#      service manually with the same settings — Docker build context
+#      ./backend — and set the same env vars.)
+#   3. In the Render dashboard, set DATABASE_URL to the Neon string and
+#      Jwt__Key to a real secret of at least 32 characters (paste both
+#      as values — do NOT commit them to git).
+#   4. After the frontend is deployed, set Cors__AllowedOrigins to your
+#      Vercel URL (https://<your-project>.vercel.app) and redeploy.
+#   5. Sign in as admin (seeded user, password Harvest@2026) and change
+#      that password on first use.
+#
+# Free-tier notes:
+#   - Render free spins down after 15 min idle; the first request after
+#     that takes ~30-60s while it wakes. That is normal on the free plan.
+#   - Neon free: 512 MB storage, 0.25 CU. Plenty for this app.
+#   - Keep Maximum Pool Size small (already in DatabaseProvider.cs):
+#     Render free + Neon free both cap concurrent connections.
+
+services:
+  - type: web
+    name: harvest-processing-api
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    plan: free
+    region: frankfurt
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      # Render sets PORT itself; entrypoint.sh listens on it.
+      - key: DATABASE_PROVIDER
+        value: PostgreSql
+      # Set this in the Render dashboard (secret) to your Neon URL.
+      # It is intentionally left without a value here.
+      - key: DATABASE_URL
+        sync: false
+      # Real JWT signing secret (at least 32 characters). Set in the
+      # Render dashboard (secret). Without it, tokens signed by the
+      # dev secret in appsettings.json would be accepted — never use
+      # the dev secret in production.
+      - key: Jwt__Key
+        sync: false
+      # Replace with your Vercel URL after the frontend is deployed,
+      # e.g. https://harvest-collection.vercel.app
+      - key: Cors__AllowedOrigins
+        value: https://YOUR_VERCEL_APP.vercel.app

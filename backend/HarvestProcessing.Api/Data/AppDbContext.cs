@@ -4,10 +4,36 @@ using Microsoft.EntityFrameworkCore;
 namespace HarvestProcessing.Api.Data;
 
 /// <summary>
-/// EF Core SQLite database context for Agricultural Harvest Collection & Processing.
+/// EF Core database context for Agricultural Harvest Collection &amp; Processing.
+///
+/// This is the SQLite context: its migrations live in
+/// <c>Data/Migrations</c> and are untouched by the cloud deployment.
+/// <see cref="PostgresAppDbContext"/> is the PostgreSQL flavour (Neon),
+/// with its own migrations in <c>Data/Migrations/Postgres</c> and its own
+/// snapshot, because EF Core keeps one provider-specific snapshot per
+/// context type.
 /// </summary>
-public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
+public class AppDbContext(DbContextOptions options) : DbContext(options)
 {
+    // Non-generic DbContextOptions on purpose: the provider-specific
+    // derived context (PostgresAppDbContext) passes its own typed
+    // options straight through. Tests keep passing
+    // DbContextOptions<AppDbContext> -- it derives from DbContextOptions.
+
+    // True when the model is being built for PostgreSQL. Used to keep
+    // SQLite-only SQL out of the Postgres model. (Database.ProviderName is
+    // set by the time OnModelCreating runs, for design-time, runtime and
+    // test builds alike.)
+    private bool IsPostgreSql =>
+        Database.ProviderName?.Contains(
+            "Npgsql", StringComparison.OrdinalIgnoreCase) == true;
+
+    // Filter for the "at most one group leader per group" unique index.
+    // SQLite stores booleans as 0/1, PostgreSQL has a real boolean type,
+    // so the same index needs different filter SQL per provider.
+    private string GroupLeaderFilter => IsPostgreSql
+        ? "\"IsGroupLeader\""
+        : "\"IsGroupLeader\" = 1";
     public DbSet<AgriculturalGroup> Groups => Set<AgriculturalGroup>();
     public DbSet<Member> Members => Set<Member>();
     public DbSet<User> Users => Set<User>();
@@ -32,7 +58,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         {
             entity.HasKey(m => m.MemberId);
             entity.HasIndex(m => new { m.GroupId, m.IsGroupLeader })
-                .HasFilter("\"IsGroupLeader\" = 1")
+                .HasFilter(GroupLeaderFilter)
                 .IsUnique();
             entity.HasOne(m => m.Group)
                 .WithMany(g => g.Members)
