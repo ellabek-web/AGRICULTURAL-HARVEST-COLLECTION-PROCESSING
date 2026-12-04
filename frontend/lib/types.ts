@@ -24,6 +24,8 @@ export interface GroupSummary {
   totalCleanKg: number;
   totalRejectedKg: number;
   cleaningEfficiencyPercent: number;
+  groupLeaderName: string | null;
+  groupLeaderPhone: string | null;
 }
 
 export interface MemberItem {
@@ -34,6 +36,12 @@ export interface MemberItem {
   phone: string;
   isActive: boolean;
   createdAt: string;
+  email: string;
+  address: string;
+  identificationNumber: string;
+  joinedDate: string | null;
+  notes: string;
+  isGroupLeader: boolean;
 }
 
 export interface GroupDetail {

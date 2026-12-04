@@ -160,7 +160,17 @@ namespace HarvestProcessing.Api.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("Address")
+                        .IsRequired()
+                        .HasMaxLength(250)
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(150)
                         .HasColumnType("TEXT");
 
                     b.Property<string>("FullName")
@@ -171,12 +181,28 @@ namespace HarvestProcessing.Api.Data.Migrations
                     b.Property<int>("GroupId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("IdentificationNumber")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("INTEGER");
+
+                    b.Property<bool>("IsGroupLeader")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateOnly?>("JoinedDate")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("MemberCode")
                         .IsRequired()
                         .HasMaxLength(30)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Notes")
+                        .IsRequired()
+                        .HasMaxLength(500)
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Phone")
@@ -189,7 +215,9 @@ namespace HarvestProcessing.Api.Data.Migrations
 
                     b.HasKey("MemberId");
 
-                    b.HasIndex("GroupId");
+                    b.HasIndex("GroupId", "IsGroupLeader")
+                        .IsUnique()
+                        .HasFilter("\"IsGroupLeader\" = 1");
 
                     b.ToTable("Members");
                 });

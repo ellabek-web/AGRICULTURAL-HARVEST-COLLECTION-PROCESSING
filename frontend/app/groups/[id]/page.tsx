@@ -38,6 +38,12 @@ function GroupDetailContent() {
   const [fullName, setFullName] = useState("");
   const [memberCode, setMemberCode] = useState("");
   const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
+  const [address, setAddress] = useState("");
+  const [identificationNumber, setIdentificationNumber] = useState("");
+  const [joinedDate, setJoinedDate] = useState("");
+  const [notes, setNotes] = useState("");
+  const [isGroupLeader, setIsGroupLeader] = useState(false);
   const [isActive, setIsActive] = useState(true);
   const [saving, setSaving] = useState(false);
 
@@ -64,12 +70,34 @@ function GroupDetailContent() {
       if (editingMemberId) {
         await apiFetch(`/groups/${groupId}/members/${editingMemberId}`, {
           method: "PUT",
-          body: JSON.stringify({ fullName, memberCode, phone, isActive }),
+          body: JSON.stringify({
+            fullName,
+            memberCode,
+            phone,
+            email,
+            address,
+            identificationNumber,
+            joinedDate: joinedDate || null,
+            notes,
+            isGroupLeader,
+            isActive,
+          }),
         });
       } else {
         await apiFetch(`/groups/${groupId}/members`, {
           method: "POST",
-          body: JSON.stringify({ fullName, memberCode, phone, isActive }),
+          body: JSON.stringify({
+            fullName,
+            memberCode,
+            phone,
+            email,
+            address,
+            identificationNumber,
+            joinedDate: joinedDate || null,
+            notes,
+            isGroupLeader,
+            isActive,
+          }),
         });
       }
       resetForm();
@@ -86,6 +114,12 @@ function GroupDetailContent() {
     setFullName("");
     setMemberCode("");
     setPhone("");
+    setEmail("");
+    setAddress("");
+    setIdentificationNumber("");
+    setJoinedDate("");
+    setNotes("");
+    setIsGroupLeader(false);
     setIsActive(true);
   };
 
@@ -94,6 +128,12 @@ function GroupDetailContent() {
     setFullName(m.fullName);
     setMemberCode(m.memberCode);
     setPhone(m.phone);
+    setEmail(m.email);
+    setAddress(m.address);
+    setIdentificationNumber(m.identificationNumber);
+    setJoinedDate(m.joinedDate ?? "");
+    setNotes(m.notes);
+    setIsGroupLeader(m.isGroupLeader);
     setIsActive(m.isActive);
   };
 
@@ -155,7 +195,8 @@ function GroupDetailContent() {
                       <tr className="border-b border-[#e8eee7] text-xs uppercase text-[#5a6f62]">
                         <th className="py-2 pr-3">Member Code</th>
                         <th className="py-2 px-3">Full Name</th>
-                        <th className="py-2 px-3">Phone</th>
+                        <th className="py-2 px-3">Role</th>
+                        <th className="py-2 px-3">Contact</th>
                         <th className="py-2 px-3">Status</th>
                         {canManageMembers && (
                           <th className="py-2 pl-3 text-right">Action</th>
@@ -172,7 +213,15 @@ function GroupDetailContent() {
                             {m.fullName}
                           </td>
                           <td className="py-2.5 px-3 text-[#52665a]">
-                            {m.phone || "-"}
+                            {m.isGroupLeader ? (
+                              <span className="font-semibold text-[#2d6a4f]">Group Leader</span>
+                            ) : (
+                              "Member"
+                            )}
+                          </td>
+                          <td className="py-2.5 px-3 text-[#52665a]">
+                            <div>{m.phone || "-"}</div>
+                            {m.email && <div className="text-xs">{m.email}</div>}
                           </td>
                           <td className="py-2.5 px-3">
                             <StatusBadge
@@ -194,7 +243,7 @@ function GroupDetailContent() {
                       {group.members.length === 0 && (
                         <tr>
                           <td
-                            colSpan={5}
+                            colSpan={canManageMembers ? 6 : 5}
                             className="py-4 text-center text-[#647a6c]"
                           >
                             No members registered in this group yet.
@@ -244,11 +293,80 @@ function GroupDetailContent() {
                       className="w-full px-3 py-2 rounded-lg border border-[#cad6ca] text-sm"
                     />
                   </div>
+                  <div>
+                    <label className="block text-xs font-semibold uppercase text-[#42574a] mb-1">
+                      Email
+                    </label>
+                    <input
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      className="w-full px-3 py-2 rounded-lg border border-[#cad6ca] text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold uppercase text-[#42574a] mb-1">
+                      Identification Number
+                    </label>
+                    <input
+                      value={identificationNumber}
+                      onChange={(e) => setIdentificationNumber(e.target.value)}
+                      className="w-full px-3 py-2 rounded-lg border border-[#cad6ca] text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold uppercase text-[#42574a] mb-1">
+                      Joined Date
+                    </label>
+                    <input
+                      type="date"
+                      value={joinedDate}
+                      onChange={(e) => setJoinedDate(e.target.value)}
+                      className="w-full px-3 py-2 rounded-lg border border-[#cad6ca] text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold uppercase text-[#42574a] mb-1">
+                      Address
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={address}
+                      onChange={(e) => setAddress(e.target.value)}
+                      className="w-full px-3 py-2 rounded-lg border border-[#cad6ca] text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold uppercase text-[#42574a] mb-1">
+                      Notes
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={notes}
+                      onChange={(e) => setNotes(e.target.value)}
+                      placeholder="Responsibilities or other important information"
+                      className="w-full px-3 py-2 rounded-lg border border-[#cad6ca] text-sm"
+                    />
+                  </div>
+                  <label className="flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={isGroupLeader}
+                      onChange={(e) => {
+                        setIsGroupLeader(e.target.checked);
+                        if (e.target.checked) setIsActive(true);
+                      }}
+                    />
+                    <span>Group leader (replaces the current leader)</span>
+                  </label>
                   <label className="flex items-center gap-2 text-sm">
                     <input
                       type="checkbox"
                       checked={isActive}
-                      onChange={(e) => setIsActive(e.target.checked)}
+                      onChange={(e) => {
+                        setIsActive(e.target.checked);
+                        if (!e.target.checked) setIsGroupLeader(false);
+                      }}
                     />
                     <span>Active member</span>
                   </label>

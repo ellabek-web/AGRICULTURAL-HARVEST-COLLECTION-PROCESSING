@@ -31,6 +31,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         modelBuilder.Entity<Member>(entity =>
         {
             entity.HasKey(m => m.MemberId);
+            entity.HasIndex(m => new { m.GroupId, m.IsGroupLeader })
+                .HasFilter("\"IsGroupLeader\" = 1")
+                .IsUnique();
             entity.HasOne(m => m.Group)
                 .WithMany(g => g.Members)
                 .HasForeignKey(m => m.GroupId)

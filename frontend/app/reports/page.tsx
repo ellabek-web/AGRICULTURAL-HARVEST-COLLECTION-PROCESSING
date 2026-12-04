@@ -96,12 +96,13 @@ function ProductionReportsContent() {
         ? "processing"
         : tab === "rejections"
         ? "rejections"
-        : "comparison";
+        : tab;
 
     const params = new URLSearchParams({ type });
     if (groupId) params.set("groupId", groupId);
     if (fromDate) params.set("fromDate", fromDate);
     if (toDate) params.set("toDate", toDate);
+    if (tab === "monthly" || tab === "annual") params.set("year", year);
 
     try {
       await downloadCsvReport(

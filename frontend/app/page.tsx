@@ -1,31 +1,48 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { AppShell } from "@/components/AppShell";
 import { useAuth } from "@/components/AuthContext";
 import { Card, StatCard, StatusBadge } from "@/components/Ui";
-import { apiFetch, formatKg } from "@/lib/api";
+import { apiFetch, formatKg, todayIsoDate } from "@/lib/api";
 import type { DashboardSummary } from "@/lib/types";
 
 export default function DashboardPage() {
   const { hasPermission } = useAuth();
+  const [toDate, setToDate] = useState("");
+  const [fromDate, setFromDate] = useState("");
   const [data, setData] = useState<DashboardSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!hasPermission("reports.view")) return;
-    apiFetch<DashboardSummary>("/reports/dashboard")
-      .then(setData)
-      .catch((err) =>
-        setError(err instanceof Error ? err.message : "Failed to load dashboard")
-      );
-  }, [hasPermission]);
+    setToDate(todayIsoDate());
+    const date = new Date();
+    date.setDate(date.getDate() - 29);
+    setFromDate(date.toISOString().slice(0, 10));
+  }, []);
+
+  const loadDashboard = useCallback(async () => {
+    if (!hasPermission("reports.view") || !fromDate || !toDate) return;
+    setError(null);
+    try {
+      const params = new URLSearchParams({ fromDate, toDate });
+      setData(await apiFetch<DashboardSummary>(`/reports/dashboard?${params}`));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load dashboard");
+    }
+  }, [fromDate, hasPermission, toDate]);
+
+  useEffect(() => {
+    void loadDashboard();
+  }, [loadDashboard]);
+
+  const periodLabel = `${fromDate} to ${toDate}`;
 
   return (
     <AppShell
       title="Production Dashboard"
-      subtitle="Daily and 30-day group harvest, cleaning efficiency, and rejection overview"
+      subtitle="Daily and selected-period group harvest, cleaning efficiency, and rejection overview"
       requiredPermission="reports.view"
     >
       {error && (
@@ -33,6 +50,32 @@ export default function DashboardPage() {
           {error}
         </div>
       )}
+
+      <div className="mb-5">
+        <Card title="Dashboard Period">
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="text-xs font-semibold uppercase text-[#42574a]">
+              From
+              <input
+                type="date"
+                value={fromDate}
+                onChange={(e) => setFromDate(e.target.value)}
+                className="mt-1 block px-3 py-2 rounded-lg border border-[#cad6ca] text-sm font-normal normal-case"
+              />
+            </label>
+            <label className="text-xs font-semibold uppercase text-[#42574a]">
+              To
+              <input
+                type="date"
+                value={toDate}
+                onChange={(e) => setToDate(e.target.value)}
+                className="mt-1 block px-3 py-2 rounded-lg border border-[#cad6ca] text-sm font-normal normal-case"
+              />
+            </label>
+            <span className="pb-2 text-sm text-[#52665a]">{periodLabel}</span>
+          </div>
+        </Card>
+      </div>
 
       {!data ? (
         <div className="text-sm text-[#52665a]">Loading production metrics...</div>
@@ -69,16 +112,16 @@ export default function DashboardPage() {
             <StatCard
               label="Today's Harvested"
               value={formatKg(data.todayHarvestedKg)}
-              hint={`30-day total: ${formatKg(data.periodTotalHarvestedKg)}`}
+              hint={`Selected period: ${formatKg(data.periodTotalHarvestedKg)}`}
             />
             <StatCard
-              label="30-Day Clean Accepted"
+              label="Period Clean Accepted"
               value={formatKg(data.periodTotalCleanKg)}
               hint={`Efficiency: ${data.periodCleaningEfficiencyPercent}%`}
               tone="green"
             />
             <StatCard
-              label="30-Day Rejected / Discarded"
+              label="Period Rejected / Discarded"
               value={formatKg(data.periodTotalRejectedKg)}
               hint={`Rejection rate: ${data.periodRejectionRatePercent}%`}
               tone="red"
@@ -96,7 +139,7 @@ export default function DashboardPage() {
             <div className="bg-[#e9f5ee] border border-[#b7e4c7] rounded-xl px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
               <div>
                 <div className="text-xs font-bold uppercase tracking-wider text-[#1b4332]">
-                  Top Clean-Production Group (Last 30 Days)
+                  Top Clean-Production Group (Selected Period)
                 </div>
                 <div className="text-base font-bold text-[#143326]">
                   {data.topProducingGroupName}
@@ -110,7 +153,7 @@ export default function DashboardPage() {
 
           {/* Group Breakdown Table */}
           <Card
-            title="Six-Group Production Summary (Last 30 Days)"
+            title={`Group Production Summary (${periodLabel})`}
             action={
               <Link
                 href="/reports"

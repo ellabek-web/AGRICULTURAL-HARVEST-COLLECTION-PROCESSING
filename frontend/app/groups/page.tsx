@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
 import { useAuth } from "@/components/AuthContext";
 import { Card, StatusBadge } from "@/components/Ui";
@@ -9,6 +10,7 @@ import { apiFetch, formatKg } from "@/lib/api";
 import type { GroupSummary } from "@/lib/types";
 
 export default function GroupsPage() {
+  const router = useRouter();
   const { hasPermission } = useAuth();
   const canManage = hasPermission("groups.manage");
 
@@ -49,10 +51,12 @@ export default function GroupsPage() {
           body: JSON.stringify({ groupCode, groupName, description }),
         });
       } else {
-        await apiFetch("/groups", {
+        const created = await apiFetch<GroupSummary>("/groups", {
           method: "POST",
           body: JSON.stringify({ groupCode, groupName, description }),
         });
+        router.push(`/groups/${created.groupId}?new=1`);
+        return;
       }
       setEditingId(null);
       setGroupCode("");
@@ -102,6 +106,7 @@ export default function GroupsPage() {
                     <tr className="border-b border-[#e8eee7] text-xs uppercase text-[#5a6f62]">
                       <th className="py-2 pr-3">Code &amp; Name</th>
                       <th className="py-2 px-3">Members</th>
+                      <th className="py-2 px-3">Group Leader</th>
                       <th className="py-2 px-3 text-right">Harvested</th>
                       <th className="py-2 px-3 text-right">Clean</th>
                       <th className="py-2 px-3">Status</th>
@@ -124,6 +129,14 @@ export default function GroupsPage() {
                         </td>
                         <td className="py-3 px-3">
                           {g.activeMemberCount} active / {g.memberCount} total
+                        </td>
+                        <td className="py-3 px-3">
+                          <div className="font-semibold text-[#1b4332]">
+                            {g.groupLeaderName ?? "Not assigned"}
+                          </div>
+                          {g.groupLeaderPhone && (
+                            <div className="text-xs text-[#647a6c]">{g.groupLeaderPhone}</div>
+                          )}
                         </td>
                         <td className="py-3 px-3 text-right font-mono">
                           {formatKg(g.totalHarvestedKg)}

@@ -1,7 +1,8 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useState, useCallback } from "react";
-import { apiFetch, getStoredToken, setStoredToken } from "@/lib/api";
+import { useRouter } from "next/navigation";
+import { apiFetch, getStoredToken, setStoredToken, UNAUTHORIZED_EVENT } from "@/lib/api";
 import type { LoginResponse, UserProfile } from "@/lib/types";
 
 interface AuthContextValue {
@@ -16,6 +17,7 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
   const [user, setUser] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -37,6 +39,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setLoading(false);
     }
   }, []);
+
+  useEffect(() => {
+    const handleUnauthorized = () => {
+      setUser(null);
+      setLoading(false);
+      router.replace("/login?reason=session-expired");
+    };
+
+    window.addEventListener(UNAUTHORIZED_EVENT, handleUnauthorized);
+    return () => window.removeEventListener(UNAUTHORIZED_EVENT, handleUnauthorized);
+  }, [router]);
 
   useEffect(() => {
     void refreshUser();

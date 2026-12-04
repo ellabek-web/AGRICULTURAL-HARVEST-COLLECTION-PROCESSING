@@ -2,6 +2,7 @@ export const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5299/api";
 
 const TOKEN_STORAGE_KEY = "ahcp_jwt_token";
+export const UNAUTHORIZED_EVENT = "ahcp:unauthorized";
 
 export class ApiError extends Error {
   status: number;
@@ -30,6 +31,12 @@ export function setStoredToken(token: string | null): void {
   }
 }
 
+function expireSession(): void {
+  if (typeof window === "undefined" || !getStoredToken()) return;
+  setStoredToken(null);
+  window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+}
+
 export async function apiFetch<T>(
   path: string,
   options: RequestInit = {}
@@ -48,6 +55,10 @@ export async function apiFetch<T>(
     ...options,
     headers,
   });
+
+  if (response.status === 401) {
+    expireSession();
+  }
 
   if (response.status === 204) {
     return undefined as T;
@@ -81,6 +92,9 @@ export async function downloadCsvReport(path: string, filename: string): Promise
   const response = await fetch(`${API_BASE_URL}${path}`, {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
   });
+  if (response.status === 401) {
+    expireSession();
+  }
   if (!response.ok) {
     throw new Error(`Export failed (${response.status})`);
   }

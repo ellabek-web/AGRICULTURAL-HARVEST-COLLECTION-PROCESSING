@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using HarvestProcessing.Api.Data;
 using HarvestProcessing.Api.Dtos;
 using HarvestProcessing.Api.Models;
@@ -39,6 +40,7 @@ public class GroupsController(AppDbContext db, AuditService auditService) : Cont
             var totalClean = processings.Sum(p => p.CleanKg);
             var totalRejected = processings.Sum(p => p.RejectedKg);
             var totalProcessed = totalClean + totalRejected;
+            var leader = g.Members.FirstOrDefault(m => m.IsGroupLeader);
 
             return new GroupSummaryDto(
                 g.GroupId,
@@ -51,7 +53,9 @@ public class GroupsController(AppDbContext db, AuditService auditService) : Cont
                 totalHarvested,
                 totalClean,
                 totalRejected,
-                ProductionMetrics.CalculatePercentage(totalClean, totalProcessed));
+                ProductionMetrics.CalculatePercentage(totalClean, totalProcessed),
+                leader?.FullName,
+                leader?.Phone);
         }).ToList();
 
         return Ok(result);
@@ -79,14 +83,7 @@ public class GroupsController(AppDbContext db, AuditService auditService) : Cont
         var totalRejected = processings.Sum(p => p.RejectedKg);
         var totalProcessed = totalClean + totalRejected;
 
-        var members = group.Members.Select(m => new MemberDto(
-            m.MemberId,
-            m.GroupId,
-            m.FullName,
-            m.MemberCode,
-            m.Phone,
-            m.IsActive,
-            m.CreatedAt)).ToList();
+        var members = group.Members.Select(ToMemberDto).ToList();
 
         return Ok(new GroupDetailDto(
             group.GroupId,
@@ -135,7 +132,7 @@ public class GroupsController(AppDbContext db, AuditService auditService) : Cont
 
         return CreatedAtAction(nameof(GetById), new { id = group.GroupId }, new GroupSummaryDto(
             group.GroupId, group.GroupCode, group.GroupName, group.Description, group.IsActive,
-            0, 0, 0m, 0m, 0m, 0m));
+            0, 0, 0m, 0m, 0m, 0m, null, null));
     }
 
     [HttpPut("{id:int}")]
@@ -172,7 +169,9 @@ public class GroupsController(AppDbContext db, AuditService auditService) : Cont
 
         return Ok(new GroupSummaryDto(
             group.GroupId, group.GroupCode, group.GroupName, group.Description, group.IsActive,
-            group.Members.Count, group.Members.Count(m => m.IsActive), 0m, 0m, 0m, 0m));
+            group.Members.Count, group.Members.Count(m => m.IsActive), 0m, 0m, 0m, 0m,
+            group.Members.FirstOrDefault(m => m.IsGroupLeader)?.FullName,
+            group.Members.FirstOrDefault(m => m.IsGroupLeader)?.Phone));
     }
 
     [HttpPatch("{id:int}/status")]
@@ -206,6 +205,28 @@ public class GroupsController(AppDbContext db, AuditService auditService) : Cont
             return NotFound(new { message = "Agricultural group not found." });
         }
 
+        if (request.IsGroupLeader && !request.IsActive)
+        {
+            return BadRequest(new { message = "A group leader must be an active member." });
+        }
+
+        if (!IsValidOptionalEmail(request.Email))
+        {
+            return BadRequest(new { message = "Enter a valid email address or leave it blank." });
+        }
+
+        if (request.IsGroupLeader)
+        {
+            var currentLeaders = await db.Members
+                .Where(m => m.GroupId == id && m.IsGroupLeader)
+                .ToListAsync();
+            currentLeaders.ForEach(m =>
+            {
+                m.IsGroupLeader = false;
+                m.UpdatedAt = DateTime.UtcNow;
+            });
+        }
+
         var member = new Member
         {
             GroupId = id,
@@ -213,7 +234,13 @@ public class GroupsController(AppDbContext db, AuditService auditService) : Cont
             MemberCode = string.IsNullOrWhiteSpace(request.MemberCode)
                 ? $"{group.GroupCode}-M{DateTime.UtcNow:HHmmss}"
                 : request.MemberCode.Trim().ToUpperInvariant(),
-            Phone = request.Phone.Trim(),
+            Phone = request.Phone?.Trim() ?? string.Empty,
+            Email = request.Email?.Trim() ?? string.Empty,
+            Address = request.Address?.Trim() ?? string.Empty,
+            IdentificationNumber = request.IdentificationNumber?.Trim() ?? string.Empty,
+            JoinedDate = request.JoinedDate,
+            Notes = request.Notes?.Trim() ?? string.Empty,
+            IsGroupLeader = request.IsGroupLeader,
             IsActive = request.IsActive,
             CreatedAt = DateTime.UtcNow,
             UpdatedAt = DateTime.UtcNow
@@ -224,10 +251,9 @@ public class GroupsController(AppDbContext db, AuditService auditService) : Cont
 
         var (userId, username) = AuditService.GetActor(User);
         await auditService.LogAsync(userId, username, "ADD_MEMBER", "Member", member.MemberId.ToString(),
-            $"Added member '{member.FullName}' to group '{group.GroupName}'.");
+            $"Added member '{member.FullName}' to group '{group.GroupName}' (Leader={member.IsGroupLeader}).");
 
-        return Ok(new MemberDto(
-            member.MemberId, member.GroupId, member.FullName, member.MemberCode, member.Phone, member.IsActive, member.CreatedAt));
+        return Ok(ToMemberDto(member));
     }
 
     [HttpPut("{id:int}/members/{memberId:int}")]
@@ -240,9 +266,37 @@ public class GroupsController(AppDbContext db, AuditService auditService) : Cont
             return NotFound(new { message = "Group member not found." });
         }
 
+        if (request.IsGroupLeader && !request.IsActive)
+        {
+            return BadRequest(new { message = "A group leader must be an active member." });
+        }
+
+        if (!IsValidOptionalEmail(request.Email))
+        {
+            return BadRequest(new { message = "Enter a valid email address or leave it blank." });
+        }
+
+        if (request.IsGroupLeader)
+        {
+            var otherLeaders = await db.Members
+                .Where(m => m.GroupId == id && m.MemberId != memberId && m.IsGroupLeader)
+                .ToListAsync();
+            otherLeaders.ForEach(m =>
+            {
+                m.IsGroupLeader = false;
+                m.UpdatedAt = DateTime.UtcNow;
+            });
+        }
+
         member.FullName = request.FullName.Trim();
-        member.MemberCode = request.MemberCode.Trim().ToUpperInvariant();
-        member.Phone = request.Phone.Trim();
+        member.MemberCode = request.MemberCode?.Trim().ToUpperInvariant() ?? string.Empty;
+        member.Phone = request.Phone?.Trim() ?? string.Empty;
+        member.Email = request.Email?.Trim() ?? string.Empty;
+        member.Address = request.Address?.Trim() ?? string.Empty;
+        member.IdentificationNumber = request.IdentificationNumber?.Trim() ?? string.Empty;
+        member.JoinedDate = request.JoinedDate;
+        member.Notes = request.Notes?.Trim() ?? string.Empty;
+        member.IsGroupLeader = request.IsGroupLeader && request.IsActive;
         member.IsActive = request.IsActive;
         member.UpdatedAt = DateTime.UtcNow;
 
@@ -250,9 +304,26 @@ public class GroupsController(AppDbContext db, AuditService auditService) : Cont
 
         var (userId, username) = AuditService.GetActor(User);
         await auditService.LogAsync(userId, username, "UPDATE_MEMBER", "Member", member.MemberId.ToString(),
-            $"Updated member '{member.FullName}' (IsActive={member.IsActive}) in GroupId={id}.");
+            $"Updated member '{member.FullName}' (IsActive={member.IsActive}, Leader={member.IsGroupLeader}) in GroupId={id}.");
 
-        return Ok(new MemberDto(
-            member.MemberId, member.GroupId, member.FullName, member.MemberCode, member.Phone, member.IsActive, member.CreatedAt));
+        return Ok(ToMemberDto(member));
     }
+
+    private static MemberDto ToMemberDto(Member member) => new(
+        member.MemberId,
+        member.GroupId,
+        member.FullName,
+        member.MemberCode,
+        member.Phone,
+        member.IsActive,
+        member.CreatedAt,
+        member.Email,
+        member.Address,
+        member.IdentificationNumber,
+        member.JoinedDate,
+        member.Notes,
+        member.IsGroupLeader);
+
+    private static bool IsValidOptionalEmail(string? email) =>
+        string.IsNullOrWhiteSpace(email) || new EmailAddressAttribute().IsValid(email);
 }

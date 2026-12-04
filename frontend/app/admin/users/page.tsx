@@ -18,6 +18,10 @@ export default function UsersManagementPage() {
   const [password, setPassword] = useState("");
   const [selectedRoleIds, setSelectedRoleIds] = useState<number[]>([]);
   const [isActive, setIsActive] = useState(true);
+  const [resettingUser, setResettingUser] = useState<UserSummary | null>(null);
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [resettingPassword, setResettingPassword] = useState(false);
 
   const loadAll = useCallback(async () => {
     try {
@@ -94,6 +98,38 @@ export default function UsersManagementPage() {
     }
   };
 
+  const handleResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!resettingUser) return;
+    setError(null);
+    setNotice(null);
+
+    if (newPassword.length < 6) {
+      setError("The new password must contain at least 6 characters.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setError("The password confirmation does not match.");
+      return;
+    }
+
+    setResettingPassword(true);
+    try {
+      await apiFetch(`/users/${resettingUser.userId}/reset-password`, {
+        method: "POST",
+        body: JSON.stringify({ newPassword }),
+      });
+      setNotice(`Password reset for '${resettingUser.username}'.`);
+      setResettingUser(null);
+      setNewPassword("");
+      setConfirmPassword("");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to reset password");
+    } finally {
+      setResettingPassword(false);
+    }
+  };
+
   return (
     <AppShell
       title="User Management"
@@ -138,7 +174,7 @@ export default function UsersManagementPage() {
                       <td className="py-2.5 px-3">
                         <StatusBadge status={u.isActive ? "Active" : "Inactive"} />
                       </td>
-                      <td className="py-2.5 pl-3 text-right">
+                      <td className="py-2.5 pl-3 text-right space-x-2 whitespace-nowrap">
                         <button
                           onClick={() => {
                             setEditingUser(u);
@@ -150,6 +186,16 @@ export default function UsersManagementPage() {
                           className="text-xs font-semibold text-sky-700 hover:underline cursor-pointer"
                         >
                           Edit
+                        </button>
+                        <button
+                          onClick={() => {
+                            setResettingUser(u);
+                            setNewPassword("");
+                            setConfirmPassword("");
+                          }}
+                          className="text-xs font-semibold text-amber-700 hover:underline cursor-pointer"
+                        >
+                          Reset Password
                         </button>
                       </td>
                     </tr>
@@ -253,6 +299,59 @@ export default function UsersManagementPage() {
           </form>
         </Card>
       </div>
+
+      {resettingUser && (
+        <div className="mt-6 max-w-xl">
+          <Card title={`Reset Password: ${resettingUser.username}`}>
+            <form onSubmit={handleResetPassword} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold uppercase text-[#42574a] mb-1">
+                  New Password
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  autoComplete="new-password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-[#cad6ca] text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold uppercase text-[#42574a] mb-1">
+                  Confirm New Password
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  autoComplete="new-password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-[#cad6ca] text-sm"
+                />
+              </div>
+              <div className="flex gap-2">
+                <button
+                  type="submit"
+                  disabled={resettingPassword}
+                  className="py-2 px-4 rounded-lg bg-amber-700 hover:bg-amber-800 text-white text-sm font-semibold disabled:opacity-60 cursor-pointer"
+                >
+                  {resettingPassword ? "Resetting..." : "Reset Password"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setResettingUser(null)}
+                  className="py-2 px-4 rounded-lg border border-[#cad6ca] text-sm cursor-pointer"
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          </Card>
+        </div>
+      )}
     </AppShell>
   );
 }

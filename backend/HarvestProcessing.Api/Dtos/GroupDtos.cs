@@ -13,7 +13,9 @@ public record GroupSummaryDto(
     decimal TotalHarvestedKg,
     decimal TotalCleanKg,
     decimal TotalRejectedKg,
-    decimal CleaningEfficiencyPercent);
+    decimal CleaningEfficiencyPercent,
+    string? GroupLeaderName,
+    string? GroupLeaderPhone);
 
 public record MemberDto(
     int MemberId,
@@ -22,7 +24,13 @@ public record MemberDto(
     string MemberCode,
     string Phone,
     bool IsActive,
-    DateTime CreatedAt);
+    DateTime CreatedAt,
+    string Email,
+    string Address,
+    string IdentificationNumber,
+    DateOnly? JoinedDate,
+    string Notes,
+    bool IsGroupLeader);
 
 public record GroupDetailDto(
     int GroupId,
@@ -48,6 +56,12 @@ public record UpdateStatusRequest(bool IsActive);
 
 public record SaveMemberRequest(
     [Required, MaxLength(150)] string FullName,
-    [MaxLength(30)] string MemberCode,
-    [MaxLength(30)] string Phone,
-    bool IsActive = true);
+    [MaxLength(30)] string? MemberCode = null,
+    [MaxLength(30)] string? Phone = null,
+    bool IsActive = true,
+    [MaxLength(150)] string? Email = null,
+    [MaxLength(250)] string? Address = null,
+    [MaxLength(50)] string? IdentificationNumber = null,
+    DateOnly? JoinedDate = null,
+    [MaxLength(500)] string? Notes = null,
+    bool IsGroupLeader = false);

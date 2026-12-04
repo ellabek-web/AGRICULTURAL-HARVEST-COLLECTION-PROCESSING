@@ -24,6 +24,10 @@ public class ReportsController(AppDbContext db) : ControllerBase
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         var start = fromDate ?? today.AddDays(-29);
         var end = toDate ?? today;
+        if (start > end)
+        {
+            return BadRequest(new { message = "From date cannot be after to date." });
+        }
 
         var groups = await db.Groups.AsNoTracking().OrderBy(g => g.GroupCode).ToListAsync();
         var allHarvests = await db.HarvestRecords
@@ -257,10 +261,11 @@ public class ReportsController(AppDbContext db) : ControllerBase
         [FromQuery] string type = "comparison",
         [FromQuery] int? groupId = null,
         [FromQuery] DateOnly? fromDate = null,
-        [FromQuery] DateOnly? toDate = null)
+        [FromQuery] DateOnly? toDate = null,
+        [FromQuery] int? year = null)
     {
         var sb = new StringBuilder();
-        var fileName = $"harvest-report-{type}-{DateTime.UtcNow:yyyyMMdd}.csv";
+        var fileName = $"harvest-report-{type}-{(year?.ToString() ?? DateTime.UtcNow.ToString("yyyyMMdd"))}.csv";
 
         switch (type.ToLowerInvariant())
         {
@@ -293,6 +298,97 @@ public class ReportsController(AppDbContext db) : ControllerBase
                 foreach (var r in rows)
                 {
                     sb.AppendLine($"{Csv(r.ProcessingRef)},{r.ProcessingDate:yyyy-MM-dd},{Csv(r.HarvestTransactionRef)},{Csv(r.GroupName)},{r.CleanKg:F2},{r.RejectedKg:F2},{r.ProcessedKg:F2},{r.CleaningEfficiencyPercent:F2},{r.RejectionRatePercent:F2},{r.IsDiscarded},{Csv(r.RejectionReason ?? "")},{r.DisposalDate?.ToString("yyyy-MM-dd") ?? ""},{Csv(r.RecordedByName)}");
+                }
+                break;
+            }
+            case "monthly":
+            {
+                var targetYear = year ?? DateTime.UtcNow.Year;
+                if (targetYear is < 1 or > 9999)
+                {
+                    return BadRequest(new { message = "Year must be between 1 and 9999." });
+                }
+
+                var start = new DateOnly(targetYear, 1, 1);
+                var end = new DateOnly(targetYear, 12, 31);
+                var harvestQuery = db.HarvestRecords.AsNoTracking()
+                    .Where(h => h.HarvestDate >= start && h.HarvestDate <= end);
+                var processingQuery = db.ProcessingRecords.AsNoTracking()
+                    .Include(p => p.Harvest)
+                    .Where(p => p.ProcessingDate >= start && p.ProcessingDate <= end);
+
+                var scope = "All Groups";
+                if (groupId.HasValue)
+                {
+                    var group = await db.Groups.AsNoTracking()
+                        .FirstOrDefaultAsync(g => g.GroupId == groupId.Value);
+                    if (group is null)
+                    {
+                        return NotFound(new { message = "Group not found." });
+                    }
+
+                    scope = group.GroupName;
+                    harvestQuery = harvestQuery.Where(h => h.GroupId == groupId.Value);
+                    processingQuery = processingQuery.Where(p => p.Harvest.GroupId == groupId.Value);
+                }
+
+                var harvests = await harvestQuery.ToListAsync();
+                var processings = await processingQuery.ToListAsync();
+                sb.AppendLine("Year,Month,Scope,TotalHarvestedKG,TotalProcessedKG,TotalCleanKG,TotalRejectedKG,CleaningEfficiencyPct,RejectionRatePct");
+                foreach (var month in Enumerable.Range(1, 12))
+                {
+                    var harvested = harvests.Where(h => h.HarvestDate.Month == month).Sum(h => h.TotalKg);
+                    var monthProcessings = processings.Where(p => p.ProcessingDate.Month == month).ToList();
+                    var clean = monthProcessings.Sum(p => p.CleanKg);
+                    var rejected = monthProcessings.Sum(p => p.RejectedKg);
+                    var processed = clean + rejected;
+                    sb.AppendLine($"{targetYear},{Csv(CultureInfo.InvariantCulture.DateTimeFormat.GetAbbreviatedMonthName(month))},{Csv(scope)},{harvested:F2},{processed:F2},{clean:F2},{rejected:F2},{ProductionMetrics.CalculatePercentage(clean, processed):F2},{ProductionMetrics.CalculatePercentage(rejected, processed):F2}");
+                }
+                break;
+            }
+            case "annual":
+            {
+                var targetYear = year ?? DateTime.UtcNow.Year;
+                if (targetYear is < 1 or > 9999)
+                {
+                    return BadRequest(new { message = "Year must be between 1 and 9999." });
+                }
+
+                var start = new DateOnly(targetYear, 1, 1);
+                var end = new DateOnly(targetYear, 12, 31);
+                var groups = await db.Groups.AsNoTracking().OrderBy(g => g.GroupCode).ToListAsync();
+                var harvests = await db.HarvestRecords.AsNoTracking()
+                    .Where(h => h.HarvestDate >= start && h.HarvestDate <= end)
+                    .ToListAsync();
+                var processings = await db.ProcessingRecords.AsNoTracking()
+                    .Include(p => p.Harvest)
+                    .Where(p => p.ProcessingDate >= start && p.ProcessingDate <= end)
+                    .ToListAsync();
+
+                sb.AppendLine("Section,Label,TotalHarvestedKG,TotalProcessedKG,TotalCleanKG,TotalRejectedKG,CleaningEfficiencyPct,RejectionRatePct");
+                var totalHarvested = harvests.Sum(h => h.TotalKg);
+                var totalClean = processings.Sum(p => p.CleanKg);
+                var totalRejected = processings.Sum(p => p.RejectedKg);
+                var totalProcessed = totalClean + totalRejected;
+                sb.AppendLine($"Summary,{targetYear},{totalHarvested:F2},{totalProcessed:F2},{totalClean:F2},{totalRejected:F2},{ProductionMetrics.CalculatePercentage(totalClean, totalProcessed):F2},{ProductionMetrics.CalculatePercentage(totalRejected, totalProcessed):F2}");
+
+                foreach (var month in Enumerable.Range(1, 12))
+                {
+                    var harvested = harvests.Where(h => h.HarvestDate.Month == month).Sum(h => h.TotalKg);
+                    var monthProcessings = processings.Where(p => p.ProcessingDate.Month == month).ToList();
+                    var clean = monthProcessings.Sum(p => p.CleanKg);
+                    var rejected = monthProcessings.Sum(p => p.RejectedKg);
+                    var processed = clean + rejected;
+                    sb.AppendLine($"Month,{Csv(CultureInfo.InvariantCulture.DateTimeFormat.GetAbbreviatedMonthName(month))},{harvested:F2},{processed:F2},{clean:F2},{rejected:F2},{ProductionMetrics.CalculatePercentage(clean, processed):F2},{ProductionMetrics.CalculatePercentage(rejected, processed):F2}");
+                }
+
+                foreach (var group in groups)
+                {
+                    var row = QueryProjections.BuildGroupProductionRow(
+                        group,
+                        harvests.Where(h => h.GroupId == group.GroupId).ToList(),
+                        processings.Where(p => p.Harvest.GroupId == group.GroupId).ToList());
+                    sb.AppendLine($"Group,{Csv($"{row.GroupCode} - {row.GroupName}")},{row.TotalHarvestedKg:F2},{row.TotalProcessedKg:F2},{row.TotalCleanKg:F2},{row.TotalRejectedKg:F2},{row.CleaningEfficiencyPercent:F2},{row.RejectionRatePercent:F2}");
                 }
                 break;
             }

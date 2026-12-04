@@ -59,6 +59,31 @@ public class AuthAndGroupApiTests : IClassFixture<CustomWebAppFactory>
     public async Task Admin_CanManageGroupAndMember_AndActiveFilterReflectsStatus()
     {
         var admin = await CreateAuthenticatedClientAsync("admin");
+
+        var seededGroup = await admin.GetFromJsonAsync<GroupDetailDto>("/api/groups/1");
+        Assert.NotNull(seededGroup);
+        var seededMember = seededGroup!.Members.First();
+        var promoteResponse = await admin.PutAsJsonAsync(
+            $"/api/groups/1/members/{seededMember.MemberId}",
+            new SaveMemberRequest(
+                seededMember.FullName,
+                seededMember.MemberCode,
+                seededMember.Phone,
+                seededMember.IsActive,
+                Email: "",
+                Address: seededMember.Address,
+                IdentificationNumber: seededMember.IdentificationNumber,
+                JoinedDate: seededMember.JoinedDate,
+                Notes: seededMember.Notes,
+                IsGroupLeader: true));
+        Assert.Equal(HttpStatusCode.OK, promoteResponse.StatusCode);
+
+        var groupsAfterPromotion =
+            await admin.GetFromJsonAsync<List<GroupSummaryDto>>("/api/groups");
+        Assert.Equal(
+            seededMember.FullName,
+            groupsAfterPromotion!.Single(g => g.GroupId == 1).GroupLeaderName);
+
         var uniqueSuffix = Guid.NewGuid().ToString("N")[..8];
         var groupCode = $"TST-{uniqueSuffix[..4]}".ToUpperInvariant();
         var groupName = $"Integration Test Group {uniqueSuffix}";
@@ -78,15 +103,59 @@ public class AuthAndGroupApiTests : IClassFixture<CustomWebAppFactory>
             new SaveGroupRequest(groupCode, $"{groupName} Duplicate", ""));
         Assert.Equal(HttpStatusCode.Conflict, duplicateResponse.StatusCode);
 
+        // Existing clients may omit all newly-added optional member fields.
+        var legacyMemberResponse = await admin.PostAsJsonAsync(
+            $"/api/groups/{group.GroupId}/members",
+            new
+            {
+                fullName = "Legacy Form Member",
+                memberCode = $"{groupCode}-M00",
+                phone = "+251900000099",
+                isActive = true
+            });
+        Assert.Equal(HttpStatusCode.OK, legacyMemberResponse.StatusCode);
+
         var addMemberResponse = await admin.PostAsJsonAsync(
             $"/api/groups/{group.GroupId}/members",
-            new SaveMemberRequest("Test Member", $"{groupCode}-M01", "+251900000000"));
+            new SaveMemberRequest(
+                "Test Member",
+                $"{groupCode}-M01",
+                "+251900000000",
+                IsActive: true,
+                Email: "leader@example.com",
+                Address: "North Farm Zone",
+                IdentificationNumber: "ID-LEADER-01",
+                JoinedDate: new DateOnly(2026, 1, 15),
+                Notes: "Founding member",
+                IsGroupLeader: true));
         Assert.Equal(HttpStatusCode.OK, addMemberResponse.StatusCode);
 
         var member = await addMemberResponse.Content.ReadFromJsonAsync<MemberDto>();
         Assert.NotNull(member);
         Assert.Equal(group.GroupId, member!.GroupId);
         Assert.Equal("Test Member", member.FullName);
+        Assert.True(member.IsGroupLeader);
+        Assert.Equal("leader@example.com", member.Email);
+        Assert.Equal("North Farm Zone", member.Address);
+        Assert.Equal("ID-LEADER-01", member.IdentificationNumber);
+
+        var secondLeaderResponse = await admin.PostAsJsonAsync(
+            $"/api/groups/{group.GroupId}/members",
+            new SaveMemberRequest(
+                "Replacement Leader",
+                $"{groupCode}-M02",
+                "+251922222222",
+                IsGroupLeader: true));
+        secondLeaderResponse.EnsureSuccessStatusCode();
+        var secondLeader = await secondLeaderResponse.Content.ReadFromJsonAsync<MemberDto>();
+        Assert.NotNull(secondLeader);
+        Assert.True(secondLeader!.IsGroupLeader);
+
+        var detailWithLeader =
+            await admin.GetFromJsonAsync<GroupDetailDto>($"/api/groups/{group.GroupId}");
+        Assert.NotNull(detailWithLeader);
+        Assert.False(detailWithLeader!.Members.Single(m => m.MemberId == member.MemberId).IsGroupLeader);
+        Assert.True(detailWithLeader.Members.Single(m => m.MemberId == secondLeader.MemberId).IsGroupLeader);
 
         var updateMemberResponse = await admin.PutAsJsonAsync(
             $"/api/groups/{group.GroupId}/members/{member.MemberId}",
