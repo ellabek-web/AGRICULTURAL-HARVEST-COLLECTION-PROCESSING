@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/components/AuthContext";
@@ -42,12 +42,38 @@ export function AppShell({
   const { user, loading, logout, hasPermission } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
+  const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
     if (!loading && !user) {
       router.replace("/login");
     }
   }, [loading, user, router]);
+
+  // Close the mobile drawer whenever the route changes.
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [pathname]);
+
+  // While the mobile drawer is open: Escape closes it and the page
+  // behind it does not scroll.
+  useEffect(() => {
+    if (!menuOpen) {
+      return;
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setMenuOpen(false);
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [menuOpen]);
 
   if (loading || !user) {
     return (
@@ -66,14 +92,54 @@ export function AppShell({
 
   return (
     <div className="min-h-screen flex bg-[#f5f7f3] text-[#18221c]">
-      <aside className="w-64 shrink-0 bg-[#143326] text-[#edf4ef] flex flex-col print:hidden">
-        <div className="px-5 py-5 border-b border-[#244d3b]">
-          <div className="text-xs uppercase tracking-widest text-[#95d5b2] font-semibold">
-            Herb Production Ledger
+      {/* Dimmed overlay behind the mobile drawer. */}
+      {menuOpen && (
+        <button
+          type="button"
+          aria-label="Close navigation menu"
+          onClick={() => setMenuOpen(false)}
+          className="fixed inset-0 z-40 bg-black/50 md:hidden print:hidden cursor-pointer"
+        />
+      )}
+
+      {/*
+        Sidebar: a slide-in drawer below md (off-canvas until the menu
+        button opens it), and the fixed sidebar exactly as before at
+        md and above.
+      */}
+      <aside
+        id="app-sidebar"
+        className={`fixed inset-y-0 left-0 z-50 w-64 max-w-[85vw] shrink-0 bg-[#143326] text-[#edf4ef] flex flex-col print:hidden transform transition-transform duration-200 ease-in-out md:static md:max-w-none md:translate-x-0 ${
+          menuOpen ? "translate-x-0 shadow-xl" : "-translate-x-full"
+        }`}
+      >
+        <div className="px-5 py-5 border-b border-[#244d3b] flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="text-xs uppercase tracking-widest text-[#95d5b2] font-semibold">
+              Herb Production Ledger
+            </div>
+            <div className="text-base font-bold mt-1 leading-tight">
+              Agricultural Harvest &amp; Processing
+            </div>
           </div>
-          <div className="text-base font-bold mt-1 leading-tight">
-            Agricultural Harvest &amp; Processing
-          </div>
+          <button
+            type="button"
+            aria-label="Close navigation menu"
+            onClick={() => setMenuOpen(false)}
+            className="md:hidden shrink-0 -mr-1 -mt-1 p-1.5 rounded-md text-[#d8e8de] hover:bg-[#1e4635] cursor-pointer"
+          >
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              className="h-5 w-5"
+            >
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
+          </button>
         </div>
 
         <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
@@ -95,6 +161,7 @@ export function AppShell({
                       <Link
                         key={item.href}
                         href={item.href}
+                        onClick={() => setMenuOpen(false)}
                         className={`block px-3 py-2 rounded-lg text-sm font-medium transition ${
                           active
                             ? "bg-[#2d6a4f] text-white shadow-sm"
@@ -117,6 +184,7 @@ export function AppShell({
           </div>
           <button
             onClick={() => {
+              setMenuOpen(false);
               logout();
               router.replace("/login");
             }}
@@ -128,14 +196,36 @@ export function AppShell({
       </aside>
 
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="bg-white border-b border-[#dde5dc] px-6 py-4 flex items-center justify-between gap-4 print:border-b-2">
-          <div>
-            <h1 className="text-xl font-bold text-[#143326]">{title}</h1>
-            {subtitle && (
-              <p className="text-sm text-[#52665a] mt-0.5">{subtitle}</p>
-            )}
+        <header className="bg-white border-b border-[#dde5dc] px-4 py-3 sm:px-6 sm:py-4 flex items-center justify-between gap-4 print:border-b-2">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              aria-label="Open navigation menu"
+              aria-expanded={menuOpen}
+              aria-controls="app-sidebar"
+              onClick={() => setMenuOpen(true)}
+              className="md:hidden shrink-0 -ml-1 p-1.5 rounded-md text-[#143326] hover:bg-[#f0f5f1] cursor-pointer print:hidden"
+            >
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                className="h-6 w-6"
+              >
+                <path d="M4 6h16M4 12h16M4 18h16" />
+              </svg>
+            </button>
+            <div className="min-w-0">
+              <h1 className="text-lg sm:text-xl font-bold text-[#143326]">{title}</h1>
+              {subtitle && (
+                <p className="text-sm text-[#52665a] mt-0.5">{subtitle}</p>
+              )}
+            </div>
           </div>
-          <div className="text-right hidden sm:block print:hidden">
+          <div className="text-right hidden sm:block print:hidden shrink-0">
             <div className="text-xs uppercase tracking-wider text-[#647a6c] font-semibold">
               Unit: Kilograms (KG)
             </div>
@@ -145,11 +235,11 @@ export function AppShell({
           </div>
         </header>
 
-        <main className="flex-1 p-6 max-w-7xl w-full mx-auto">
+        <main className="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto">
           {authorized ? (
             children
           ) : (
-            <div className="bg-white border border-red-200 rounded-xl p-6 text-center max-w-lg mx-auto mt-10">
+            <div className="bg-white border border-red-200 rounded-xl p-4 sm:p-6 text-center max-w-lg mx-auto mt-10">
               <h2 className="text-lg font-bold text-red-800">Access Restricted</h2>
               <p className="text-sm text-gray-600 mt-2">
                 Your assigned role ({user.roles.join(", ")}) does not have permission
